@@ -1,13 +1,19 @@
 import pygame
 import random
 import math
+import array
 import sys
 
 pygame.init()
+try:
+    pygame.mixer.init(frequency=22050, size=-16, channels=1, buffer=512)
+    AUDIO_AVAILABLE = True
+except pygame.error:
+    AUDIO_AVAILABLE = False
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Christmas Cabin Nocturne — Windows Toggle")
+pygame.display.set_caption("Voxel Christmas Cabin Nocturne — Chimes & Crackle")
 clock = pygame.time.Clock()
 
 # Palette Voxel Noël Nocturne
@@ -44,6 +50,64 @@ GIFT_COLORS = [
 
 font_title = pygame.font.SysFont("Arial", 20, bold=True)
 font_small = pygame.font.SysFont("Arial", 14)
+
+
+class ChristmasAudioEngine:
+    """Synthèse audio légère en Python pur (sans NumPy ni fichiers externes)."""
+
+    def __init__(self, enabled=True):
+        self.enabled = enabled and AUDIO_AVAILABLE
+        self.sample_rate = 22050
+        self.chime_sounds = []
+        self.crackle_sounds = []
+        self.chime_step = 0
+        if self.enabled:
+            self._build_sounds()
+
+    def _tone_buffer(self, freq, duration, volume=0.22):
+        n_samples = int(self.sample_rate * duration)
+        buf = array.array("h")
+        for i in range(n_samples):
+            t = i / self.sample_rate
+            env = math.exp(-t * (4.2 / max(0.05, duration)))
+            sample = (
+                0.75 * math.sin(2.0 * math.pi * freq * t)
+                + 0.25 * math.sin(2.0 * math.pi * freq * 2.0 * t)
+            ) * env * volume
+            buf.append(max(-32767, min(32767, int(sample * 32767))))
+        return pygame.mixer.Sound(buffer=buf.tobytes())
+
+    def _crackle_buffer(self, duration=0.14, volume=0.28):
+        n_samples = int(self.sample_rate * duration)
+        buf = array.array("h")
+        prev = 0.0
+        for i in range(n_samples):
+            t = i / self.sample_rate
+            env = math.sin(math.pi * (i / max(1, n_samples - 1)))
+            pop = 1.0 if random.random() < 0.018 else 0.0
+            noise = random.uniform(-1.0, 1.0) * (0.22 + 0.78 * pop)
+            prev = 0.72 * prev + 0.28 * noise
+            sample = prev * env * volume * (1.0 + 0.35 * math.sin(2.0 * math.pi * 6.0 * t))
+            buf.append(max(-32767, min(32767, int(sample * 32767))))
+        return pygame.mixer.Sound(buffer=buf.tobytes())
+
+    def _build_sounds(self):
+        # Motif doux inspiré d'un carillon de Noël (Sol majeur / pentatonique chaleureuse)
+        notes = [783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99, 987.77]
+        self.chime_sounds = [self._tone_buffer(f, 0.52, volume=0.16) for f in notes]
+        self.crackle_sounds = [self._crackle_buffer(0.12 + 0.02 * k, volume=0.24) for k in range(4)]
+
+    def play_chime(self):
+        if not self.enabled or not self.chime_sounds:
+            return
+        snd = self.chime_sounds[self.chime_step % len(self.chime_sounds)]
+        self.chime_step += 1
+        snd.play()
+
+    def play_crackle(self):
+        if not self.enabled or not self.crackle_sounds:
+            return
+        random.choice(self.crackle_sounds).play()
 
 
 class ShootingStar:
@@ -179,10 +243,12 @@ class SantaSleigh:
         self.y = 105.0
         self.speed = 3.4
 
-    def launch(self):
+    def launch(self, audio=None):
         self.active = True
         self.x = -160.0
         self.y = random.uniform(78, 138)
+        if audio:
+            audio.play_chime()
 
     def update(self):
         if not self.active:
@@ -251,10 +317,7 @@ def draw_cabin(surface, x, base_y, windows_on, warm_boost, palette, ticks):
     pygame.draw.rect(surface, (118, 68, 48), (x - 14, base_y - 58, 28, 56))
     pygame.draw.rect(surface, STAR_GOLD, (x + 6, base_y - 30, 5, 5))
 
-    if windows_on:
-        win_col = WINDOW_BRIGHT if warm_boost > 0 else WINDOW_WARM
-    else:
-        win_col = WINDOW_OFF
+    win_col = (WINDOW_BRIGHT if warm_boost > 0 else WINDOW_WARM) if windows_on else WINDOW_OFF
 
     for wx in (x - 84, x + 42):
         if windows_on:
@@ -338,6 +401,8 @@ def draw_snowman(surface, x, base_y):
     pygame.draw.rect(surface, OUTLINE, (x + 3, base_y - 78, 3, 3))
 
 
+audio = ChristmasAudioEngine(enabled=True)
+
 storm_mode = False
 aurora_on = True
 windows_on = True
@@ -353,6 +418,7 @@ gifts = [GiftBox(665, 540), GiftBox(735, 546)]
 sleigh = SantaSleigh()
 smoke_timer = 0
 spark_timer = 0
+crackle_timer = 140
 sleigh_timer = 180
 star_timer = 240
 
@@ -369,28 +435,38 @@ while running:
             mx, my = event.pos
             if fire_rect.collidepoint(mx, my):
                 fire_boost = 80
+                audio.play_crackle()
                 for _ in range(10):
                     sparks.append(CampfireSpark(466, 542))
             elif cabin_rect.collidepoint(mx, my):
                 windows_on = True
                 warm_boost = 75
+                audio.play_chime()
             elif tree_rect.collidepoint(mx, my):
                 twinkle_boost = 95
+                audio.play_chime()
             elif my < 220:
-                sleigh.launch()
+                sleigh.launch(audio)
             else:
                 gifts.append(GiftBox(mx, max(515, min(610, my))))
+                audio.play_chime()
                 if len(gifts) > 14:
                     gifts.pop(0)
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_w:
+            if event.key == pygame.K_m:
+                audio.enabled = not audio.enabled
+            elif event.key == pygame.K_c:
+                audio.play_chime()
+            elif event.key == pygame.K_w:
                 windows_on = not windows_on
                 if windows_on:
                     warm_boost = 45
+                    audio.play_chime()
             elif event.key == pygame.K_b:
                 aurora_on = not aurora_on
             elif event.key == pygame.K_f:
                 fire_boost = 80
+                audio.play_crackle()
                 for _ in range(12):
                     sparks.append(CampfireSpark(466, 542))
             elif event.key == pygame.K_o:
@@ -399,12 +475,14 @@ while running:
                 storm_mode = not storm_mode
             elif event.key == pygame.K_l:
                 garland_idx = (garland_idx + 1) % len(GARLAND_MODES)
+                audio.play_chime()
             elif event.key == pygame.K_g:
                 gifts.append(GiftBox(random.randint(610, 790), random.randint(528, 565)))
+                audio.play_chime()
                 if len(gifts) > 14:
                     gifts.pop(0)
             elif event.key == pygame.K_t:
-                sleigh.launch()
+                sleigh.launch(audio)
             elif event.key == pygame.K_r:
                 storm_mode = False
                 aurora_on = True
@@ -433,9 +511,14 @@ while running:
         spark_timer = 0
         sparks.append(CampfireSpark(466, 542))
 
+    crackle_timer -= 1
+    if crackle_timer <= 0:
+        crackle_timer = random.randint(150, 290) if fire_boost == 0 else random.randint(65, 120)
+        audio.play_crackle()
+
     sleigh_timer -= 1
     if sleigh_timer <= 0 and not sleigh.active:
-        sleigh.launch()
+        sleigh.launch(audio)
         sleigh_timer = random.randint(360, 560)
 
     star_timer -= 1
@@ -511,17 +594,18 @@ while running:
     for sf in snowflakes:
         sf.draw(screen)
 
-    title = font_title.render("VOXEL CHRISTMAS CABIN NOCTURNE — FENÊTRES", True, TEXT_COLOR)
+    title = font_title.render("VOXEL CHRISTMAS CABIN NOCTURNE — AUDIO", True, TEXT_COLOR)
     screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 14))
 
+    audio_label = "ON" if audio.enabled else "OFF"
     stats = font_small.render(
-        f"Fenêtres : {'ON' if windows_on else 'OFF'} | Aurores : {'ON' if aurora_on else 'OFF'} | Cadeaux : {len(gifts)}",
+        f"Audio : {audio_label} | Fenêtres : {'ON' if windows_on else 'OFF'} | Cadeaux : {len(gifts)}",
         True,
         STAR_GOLD,
     )
     screen.blit(stats, (40, 44))
 
-    inst = font_small.render("W : Fenêtres | B : Aurores | F : Feu | S : Neige | L : Guirlandes | G : Cadeau | R : Reset", True, GRAY)
+    inst = font_small.render("M : Audio | C : Carillon | W : Fenêtres | F : Feu | S : Neige | L : Guirlandes | G : Cadeau", True, GRAY)
     screen.blit(inst, (WIDTH - inst.get_width() - 40, 44))
 
     pygame.display.flip()
