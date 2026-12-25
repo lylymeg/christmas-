@@ -7,7 +7,7 @@ pygame.init()
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Christmas Cabin Nocturne")
+pygame.display.set_caption("Voxel Christmas Cabin Nocturne — Extra Cozy")
 clock = pygame.time.Clock()
 
 # Palette Voxel Noël Nocturne
@@ -30,9 +30,9 @@ TEXT_COLOR = (248, 248, 255)
 GRAY = (164, 174, 206)
 
 GARLAND_MODES = [
-    [(255, 98, 118), (255, 218, 92), (112, 236, 168), (118, 198, 255)],  # Classique lumineux
-    [(255, 178, 214), (214, 186, 255), (168, 242, 224), (255, 228, 164)],  # Pastel
-    [(255, 224, 128), (255, 244, 196)],  # Or chaleureux
+    [(255, 98, 118), (255, 218, 92), (112, 236, 168), (118, 198, 255)],
+    [(255, 178, 214), (214, 186, 255), (168, 242, 224), (255, 228, 164)],
+    [(255, 224, 128), (255, 244, 196)],
 ]
 
 GIFT_COLORS = [
@@ -43,6 +43,52 @@ GIFT_COLORS = [
 
 font_title = pygame.font.SysFont("Arial", 20, bold=True)
 font_small = pygame.font.SysFont("Arial", 14)
+
+
+class ShootingStar:
+    def __init__(self):
+        self.x = float(random.randint(120, WIDTH - 180))
+        self.y = float(random.randint(40, 120))
+        self.vx = random.uniform(6.5, 9.5)
+        self.vy = random.uniform(1.8, 3.2)
+        self.life = 28
+
+    def update(self):
+        self.x += self.vx
+        self.y += self.vy
+        self.life -= 1
+
+    def draw(self, surface):
+        if self.life <= 0:
+            return
+        alpha = max(0, min(255, int((self.life / 28) * 255)))
+        s = pygame.Surface((64, 20), pygame.SRCALPHA)
+        pygame.draw.line(s, (240, 248, 255, alpha), (4, 16), (60, 4), 3)
+        surface.blit(s, (int(self.x) - 56, int(self.y) - 8))
+
+
+class CampfireSpark:
+    def __init__(self, x, y):
+        self.x = float(x + random.randint(-8, 8))
+        self.y = float(y)
+        self.vx = random.uniform(-0.45, 0.45)
+        self.vy = random.uniform(-1.9, -0.9)
+        self.life = random.randint(28, 48)
+        self.max_life = self.life
+        self.color = random.choice([(255, 188, 72), (255, 118, 64), (255, 236, 152)])
+
+    def update(self):
+        self.x += self.vx + math.sin(self.life * 0.25) * 0.22
+        self.y += self.vy
+        self.life -= 1
+
+    def draw(self, surface):
+        if self.life <= 0:
+            return
+        alpha = max(0, min(255, int((self.life / self.max_life) * 255)))
+        s = pygame.Surface((8, 8), pygame.SRCALPHA)
+        pygame.draw.rect(s, (*self.color, alpha), (2, 2, 4, 4))
+        surface.blit(s, (int(self.x) - 4, int(self.y) - 4))
 
 
 class SnowFlake:
@@ -149,38 +195,63 @@ class SantaSleigh:
         if not self.active:
             return
         ix, iy = int(self.x), int(self.y)
-        # Traîneau
         pygame.draw.rect(surface, OUTLINE, (ix - 24, iy - 12, 42, 18))
         pygame.draw.rect(surface, (206, 56, 72), (ix - 22, iy - 10, 38, 14))
         pygame.draw.line(surface, STAR_GOLD, (ix - 28, iy + 8), (ix + 22, iy + 8), 3)
-        # Renne voxel devant
         rx, ry = ix + 52, iy - 6
         pygame.draw.line(surface, STAR_GOLD, (ix + 18, iy - 2), (rx - 10, ry + 4), 2)
         pygame.draw.rect(surface, OUTLINE, (rx - 12, ry - 4, 24, 14))
         pygame.draw.rect(surface, WOOD_LIGHT, (rx - 10, ry - 2, 20, 10))
         pygame.draw.rect(surface, OUTLINE, (rx + 8, ry - 12, 10, 10))
         pygame.draw.rect(surface, WOOD_LIGHT, (rx + 10, ry - 10, 6, 6))
-        pygame.draw.rect(surface, (255, 76, 86), (rx + 15, ry - 8, 4, 4))  # Nez rouge
+        pygame.draw.rect(surface, (255, 76, 86), (rx + 15, ry - 8, 4, 4))
+
+
+def draw_aurora(surface, ticks):
+    aurora = pygame.Surface((WIDTH, 220), pygame.SRCALPHA)
+    bands = [
+        (110, 26, (116, 238, 198, 34)),
+        (134, 22, (168, 152, 255, 28)),
+        (92, 18, (132, 214, 255, 24)),
+    ]
+    for base_y, thick, col in bands:
+        for x in range(0, WIDTH, 16):
+            wave = int(math.sin(x * 0.012 + ticks * 0.0012 + base_y) * 22)
+            pygame.draw.rect(aurora, col, (x, base_y + wave, 18, thick))
+    surface.blit(aurora, (0, 16))
+
+
+def draw_campfire(surface, x, y, boost, ticks):
+    flicker = int(math.sin(ticks * 0.02) * 3)
+    halo_r = 46 if boost > 0 else 32
+    halo = pygame.Surface((halo_r * 2, halo_r * 2), pygame.SRCALPHA)
+    pygame.draw.circle(halo, (255, 174, 82, 62 if boost > 0 else 38), (halo_r, halo_r), halo_r)
+    surface.blit(halo, (x - halo_r, y - 14 - halo_r))
+
+    # Bûches
+    pygame.draw.rect(surface, OUTLINE, (x - 18, y - 6, 36, 9))
+    pygame.draw.rect(surface, WOOD_DARK, (x - 16, y - 4, 32, 5))
+    # Flamme voxel
+    flame_h = (22 if boost > 0 else 15) + flicker
+    pygame.draw.rect(surface, OUTLINE, (x - 9, y - 6 - flame_h, 18, flame_h))
+    pygame.draw.rect(surface, (255, 122, 64), (x - 7, y - 5 - flame_h, 14, flame_h - 2))
+    pygame.draw.rect(surface, (255, 226, 112), (x - 4, y - 4 - flame_h // 2, 8, flame_h // 2))
 
 
 def draw_cabin(surface, x, base_y, warm_boost, palette, ticks):
-    # Cheminée
     pygame.draw.rect(surface, OUTLINE, (x + 62, base_y - 182, 28, 64))
     pygame.draw.rect(surface, (112, 74, 68), (x + 65, base_y - 179, 22, 60))
     pygame.draw.rect(surface, SNOW_TOP, (x + 60, base_y - 186, 32, 8))
 
-    # Murs du chalet en rondins
     pygame.draw.rect(surface, OUTLINE, (x - 110, base_y - 110, 220, 110))
     pygame.draw.rect(surface, WOOD_DARK, (x - 106, base_y - 106, 212, 104))
     for ly in range(base_y - 98, base_y - 6, 16):
         pygame.draw.line(surface, WOOD_LIGHT, (x - 104, ly), (x + 104, ly), 6)
 
-    # Porte
     pygame.draw.rect(surface, OUTLINE, (x - 18, base_y - 62, 36, 62))
     pygame.draw.rect(surface, (118, 68, 48), (x - 14, base_y - 58, 28, 56))
     pygame.draw.rect(surface, STAR_GOLD, (x + 6, base_y - 30, 5, 5))
 
-    # Fenêtres lumineuses
     win_col = WINDOW_BRIGHT if warm_boost > 0 else WINDOW_WARM
     for wx in (x - 84, x + 42):
         halo = pygame.Surface((74, 74), pygame.SRCALPHA)
@@ -191,14 +262,19 @@ def draw_cabin(surface, x, base_y, warm_boost, palette, ticks):
         pygame.draw.line(surface, WOOD_DARK, (wx + 20, base_y - 65), (wx + 20, base_y - 31), 3)
         pygame.draw.line(surface, WOOD_DARK, (wx, base_y - 48), (wx + 40, base_y - 48), 3)
 
-    # Toit enneigé
     roof_pts = [(x - 134, base_y - 104), (x, base_y - 190), (x + 134, base_y - 104)]
     pygame.draw.polygon(surface, ROOF_DARK, roof_pts)
     pygame.draw.polygon(surface, OUTLINE, roof_pts, 3)
-    snow_pts = [(x - 138, base_y - 104), (x, base_y - 194), (x + 138, base_y - 104), (x + 120, base_y - 96), (x, base_y - 174), (x - 120, base_y - 96)]
+    snow_pts = [
+        (x - 138, base_y - 104),
+        (x, base_y - 194),
+        (x + 138, base_y - 104),
+        (x + 120, base_y - 96),
+        (x, base_y - 174),
+        (x - 120, base_y - 96),
+    ]
     pygame.draw.polygon(surface, SNOW_TOP, snow_pts)
 
-    # Guirlande lumineuse sous le toit
     for i in range(13):
         gx = x - 108 + i * 18
         gy = base_y - 98 + int(math.sin(i * 0.8 + ticks * 0.004) * 3)
@@ -208,7 +284,6 @@ def draw_cabin(surface, x, base_y, warm_boost, palette, ticks):
 
 
 def draw_christmas_tree(surface, x, base_y, palette, twinkle_boost, ticks):
-    # Tronc
     pygame.draw.rect(surface, OUTLINE, (x - 16, base_y - 34, 32, 34))
     pygame.draw.rect(surface, WOOD_DARK, (x - 12, base_y - 32, 24, 30))
 
@@ -222,10 +297,8 @@ def draw_christmas_tree(surface, x, base_y, palette, twinkle_boost, ticks):
         rect = pygame.Rect(x - tw // 2, ty - th, tw, th)
         pygame.draw.rect(surface, OUTLINE, rect.inflate(4, 4))
         pygame.draw.rect(surface, col, rect)
-        # Neige sur les branches
         pygame.draw.rect(surface, SNOW_TOP, (rect.left + 4, rect.top, rect.width - 8, 6))
 
-    # Boules scintillantes
     ornaments = [
         (-42, -52), (0, -48), (40, -54),
         (-30, -92), (16, -98), (34, -88),
@@ -242,7 +315,6 @@ def draw_christmas_tree(surface, x, base_y, palette, twinkle_boost, ticks):
         pygame.draw.rect(surface, OUTLINE, (gx - 5, gy - 5, 10, 10))
         pygame.draw.rect(surface, col, (gx - 4, gy - 4, 8, 8))
 
-    # Étoile dorée au sommet
     sy = base_y - 208
     star_glow = pygame.Surface((48, 48), pygame.SRCALPHA)
     pygame.draw.circle(star_glow, (*STAR_GOLD, 95), (24, 24), 22)
@@ -256,7 +328,6 @@ def draw_snowman(surface, x, base_y):
         rect = pygame.Rect(x - r, base_y + oy - r // 2, r * 2, r * 2)
         pygame.draw.rect(surface, OUTLINE, rect.inflate(4, 4))
         pygame.draw.rect(surface, SNOW_TOP, rect)
-    # Écharpe et nez carotte
     pygame.draw.rect(surface, (222, 68, 88), (x - 14, base_y - 62, 28, 7))
     pygame.draw.rect(surface, (255, 138, 56), (x + 2, base_y - 74, 10, 4))
     pygame.draw.rect(surface, OUTLINE, (x - 6, base_y - 78, 3, 3))
@@ -264,18 +335,25 @@ def draw_snowman(surface, x, base_y):
 
 
 storm_mode = False
+aurora_on = True
 garland_idx = 0
 warm_boost = 0
 twinkle_boost = 0
+fire_boost = 0
 snowflakes = [SnowFlake() for _ in range(95)]
 smoke_puffs = []
+sparks = []
+shooting_stars = []
 gifts = [GiftBox(665, 540), GiftBox(735, 546)]
 sleigh = SantaSleigh()
 smoke_timer = 0
+spark_timer = 0
 sleigh_timer = 180
+star_timer = 240
 
 cabin_rect = pygame.Rect(210, 320, 240, 190)
 tree_rect = pygame.Rect(615, 310, 150, 230)
+fire_rect = pygame.Rect(442, 518, 48, 46)
 
 running = True
 while running:
@@ -284,7 +362,11 @@ while running:
             running = False
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             mx, my = event.pos
-            if cabin_rect.collidepoint(mx, my):
+            if fire_rect.collidepoint(mx, my):
+                fire_boost = 80
+                for _ in range(10):
+                    sparks.append(CampfireSpark(466, 542))
+            elif cabin_rect.collidepoint(mx, my):
                 warm_boost = 75
             elif tree_rect.collidepoint(mx, my):
                 twinkle_boost = 95
@@ -295,7 +377,15 @@ while running:
                 if len(gifts) > 14:
                     gifts.pop(0)
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_s:
+            if event.key == pygame.K_b:
+                aurora_on = not aurora_on
+            elif event.key == pygame.K_f:
+                fire_boost = 80
+                for _ in range(12):
+                    sparks.append(CampfireSpark(466, 542))
+            elif event.key == pygame.K_o:
+                shooting_stars.append(ShootingStar())
+            elif event.key == pygame.K_s:
                 storm_mode = not storm_mode
             elif event.key == pygame.K_l:
                 garland_idx = (garland_idx + 1) % len(GARLAND_MODES)
@@ -307,25 +397,40 @@ while running:
                 sleigh.launch()
             elif event.key == pygame.K_r:
                 storm_mode = False
+                aurora_on = True
                 garland_idx = 0
                 gifts = [GiftBox(665, 540), GiftBox(735, 546)]
                 smoke_puffs.clear()
+                sparks.clear()
+                shooting_stars.clear()
                 sleigh.active = False
 
     if warm_boost > 0:
         warm_boost -= 1
     if twinkle_boost > 0:
         twinkle_boost -= 1
+    if fire_boost > 0:
+        fire_boost -= 1
 
     smoke_timer += 1
     if smoke_timer >= 20:
         smoke_timer = 0
         smoke_puffs.append(SmokePuff(330 + 76, 316))
 
+    spark_timer += 1
+    if spark_timer >= 10:
+        spark_timer = 0
+        sparks.append(CampfireSpark(466, 542))
+
     sleigh_timer -= 1
     if sleigh_timer <= 0 and not sleigh.active:
         sleigh.launch()
         sleigh_timer = random.randint(360, 560)
+
+    star_timer -= 1
+    if star_timer <= 0:
+        star_timer = random.randint(260, 460)
+        shooting_stars.append(ShootingStar())
 
     sleigh.update()
     for sf in snowflakes:
@@ -334,6 +439,14 @@ while running:
         sp.update()
         if sp.life <= 0:
             smoke_puffs.remove(sp)
+    for ck in sparks[:]:
+        ck.update()
+        if ck.life <= 0:
+            sparks.remove(ck)
+    for ss in shooting_stars[:]:
+        ss.update()
+        if ss.life <= 0:
+            shooting_stars.remove(ss)
     for g in gifts:
         g.update()
 
@@ -341,19 +454,23 @@ while running:
     palette = GARLAND_MODES[garland_idx]
 
     screen.fill(NIGHT_SKY)
+    if aurora_on:
+        draw_aurora(screen, ticks)
+
     for i in range(36):
         sx = (i * 97 + 41) % (WIDTH - 40) + 20
         sy = (i * 53 + 23) % 210 + 18
         if math.sin(ticks * 0.003 + i) > -0.3:
             pygame.draw.rect(screen, (242, 246, 255), (sx, sy, 3, 3))
 
-    # Lune voxel
+    for ss in shooting_stars:
+        ss.draw(screen)
+
     pygame.draw.rect(screen, OUTLINE, (760, 56, 66, 66))
     pygame.draw.rect(screen, (252, 244, 212), (764, 60, 58, 58))
 
     sleigh.draw(screen)
 
-    # Collines enneigées
     for i in range(14):
         mx = i * 74
         mh = 85 + int(math.sin(i * 0.9) * 26)
@@ -363,7 +480,6 @@ while running:
         mh = 52 + int(math.cos(i * 0.8) * 18)
         pygame.draw.rect(screen, HILL_NEAR, (mx, 445 - mh, 68, mh + 60))
 
-    # Sol enneigé
     pygame.draw.rect(screen, SNOW_SHADOW, (0, 465, WIDTH, HEIGHT - 465))
     pygame.draw.rect(screen, SNOW_TOP, (0, 455, WIDTH, 26))
 
@@ -372,7 +488,11 @@ while running:
 
     draw_cabin(screen, 330, 505, warm_boost, palette, ticks)
     draw_christmas_tree(screen, 690, 535, palette, twinkle_boost, ticks)
-    draw_snowman(screen, 520, 528)
+    draw_snowman(screen, 536, 532)
+    draw_campfire(screen, 466, 548, fire_boost, ticks)
+
+    for ck in sparks:
+        ck.draw(screen)
 
     for g in gifts:
         g.draw(screen)
@@ -380,17 +500,17 @@ while running:
     for sf in snowflakes:
         sf.draw(screen)
 
-    title = font_title.render("VOXEL CHRISTMAS CABIN NOCTURNE", True, TEXT_COLOR)
+    title = font_title.render("VOXEL CHRISTMAS CABIN NOCTURNE — EXTRA COZY", True, TEXT_COLOR)
     screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 14))
 
     stats = font_small.render(
-        f"Neige : {'TEMPÊTE' if storm_mode else 'DOUCE'} | Cadeaux : {len(gifts)} | Guirlandes : #{garland_idx + 1}",
+        f"Aurores : {'ON' if aurora_on else 'OFF'} | Neige : {'TEMPÊTE' if storm_mode else 'DOUCE'} | Cadeaux : {len(gifts)}",
         True,
         STAR_GOLD,
     )
     screen.blit(stats, (40, 44))
 
-    inst = font_small.render("S : Neige | L : Guirlandes | G : Cadeau | T : Traîneau | CLIC : Interagir | R : Reset", True, GRAY)
+    inst = font_small.render("B : Aurores | F : Feu | O : Étoile | S : Neige | L : Guirlandes | G : Cadeau | R : Reset", True, GRAY)
     screen.blit(inst, (WIDTH - inst.get_width() - 40, 44))
 
     pygame.display.flip()
