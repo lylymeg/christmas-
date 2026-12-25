@@ -1,0 +1,400 @@
+import pygame
+import random
+import math
+import sys
+
+pygame.init()
+
+WIDTH, HEIGHT = 950, 650
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Voxel Christmas Cabin Nocturne")
+clock = pygame.time.Clock()
+
+# Palette Voxel Noël Nocturne
+NIGHT_SKY = (12, 18, 42)
+HILL_FAR = (34, 46, 78)
+HILL_NEAR = (54, 72, 108)
+SNOW_TOP = (238, 244, 255)
+SNOW_SHADOW = (196, 214, 238)
+WOOD_DARK = (92, 54, 38)
+WOOD_LIGHT = (138, 86, 56)
+ROOF_DARK = (68, 42, 42)
+WINDOW_WARM = (255, 214, 122)
+WINDOW_BRIGHT = (255, 240, 178)
+PINE_DARK = (26, 72, 56)
+PINE_MID = (38, 104, 76)
+PINE_LIGHT = (64, 142, 98)
+STAR_GOLD = (255, 224, 96)
+OUTLINE = (16, 18, 28)
+TEXT_COLOR = (248, 248, 255)
+GRAY = (164, 174, 206)
+
+GARLAND_MODES = [
+    [(255, 98, 118), (255, 218, 92), (112, 236, 168), (118, 198, 255)],  # Classique lumineux
+    [(255, 178, 214), (214, 186, 255), (168, 242, 224), (255, 228, 164)],  # Pastel
+    [(255, 224, 128), (255, 244, 196)],  # Or chaleureux
+]
+
+GIFT_COLORS = [
+    ((228, 72, 92), (255, 224, 118)),
+    ((96, 196, 152), (255, 168, 206)),
+    ((136, 168, 255), (255, 242, 188)),
+]
+
+font_title = pygame.font.SysFont("Arial", 20, bold=True)
+font_small = pygame.font.SysFont("Arial", 14)
+
+
+class SnowFlake:
+    def __init__(self, storm=False):
+        self.reset(random_y=True, storm=storm)
+
+    def reset(self, random_y=False, storm=False):
+        self.x = float(random.randint(-20, WIDTH + 20))
+        self.y = float(random.randint(-40, HEIGHT) if random_y else random.randint(-40, -5))
+        self.size = random.choice([2, 3, 4, 5])
+        base_vy = 0.7 + self.size * 0.25
+        self.vy = base_vy * (2.2 if storm else 1.0)
+        self.vx = random.uniform(-0.8, 0.2) * (2.4 if storm else 1.0)
+        self.phase = random.uniform(0, math.pi * 2)
+
+    def update(self, storm=False):
+        self.phase += 0.04
+        mult = 2.0 if storm else 1.0
+        self.x += self.vx * mult + math.sin(self.phase) * 0.28
+        self.y += self.vy * (1.7 if storm else 1.0)
+        if self.y > HEIGHT + 10 or self.x < -30 or self.x > WIDTH + 30:
+            self.reset(random_y=False, storm=storm)
+
+    def draw(self, surface):
+        ix, iy = int(self.x), int(self.y)
+        pygame.draw.rect(surface, SNOW_TOP, (ix, iy, self.size, self.size))
+
+
+class SmokePuff:
+    def __init__(self, x, y):
+        self.x = float(x)
+        self.y = float(y)
+        self.vx = random.uniform(0.15, 0.45)
+        self.vy = random.uniform(-0.85, -0.45)
+        self.size = random.choice([8, 10, 12])
+        self.life = 80
+        self.max_life = 80
+
+    def update(self):
+        self.x += self.vx
+        self.y += self.vy
+        self.size += 0.06
+        self.life -= 1
+
+    def draw(self, surface):
+        if self.life <= 0:
+            return
+        alpha = max(0, min(140, int((self.life / self.max_life) * 140)))
+        sz = int(self.size)
+        s = pygame.Surface((sz, sz), pygame.SRCALPHA)
+        pygame.draw.rect(s, (226, 232, 246, alpha), (0, 0, sz, sz))
+        surface.blit(s, (int(self.x) - sz // 2, int(self.y) - sz // 2))
+
+
+class GiftBox:
+    def __init__(self, x, target_y):
+        self.x = float(x)
+        self.y = float(random.randint(120, 220))
+        self.target_y = float(target_y)
+        self.vy = 2.6
+        self.box_col, self.ribbon_col = random.choice(GIFT_COLORS)
+        self.size = random.choice([18, 22, 26])
+        self.landed = False
+
+    def update(self):
+        if not self.landed:
+            self.y += self.vy
+            if self.y >= self.target_y:
+                self.y = self.target_y
+                self.landed = True
+
+    def draw(self, surface):
+        sz = self.size
+        ix, iy = int(self.x - sz // 2), int(self.y - sz)
+        pygame.draw.rect(surface, OUTLINE, (ix - 2, iy - 2, sz + 4, sz + 4))
+        pygame.draw.rect(surface, self.box_col, (ix, iy, sz, sz))
+        pygame.draw.rect(surface, self.ribbon_col, (ix + sz // 2 - 2, iy, 4, sz))
+        pygame.draw.rect(surface, self.ribbon_col, (ix, iy + sz // 2 - 2, sz, 4))
+        pygame.draw.rect(surface, self.ribbon_col, (ix + sz // 2 - 5, iy - 5, 4, 5))
+        pygame.draw.rect(surface, self.ribbon_col, (ix + sz // 2 + 1, iy - 5, 4, 5))
+
+
+class SantaSleigh:
+    def __init__(self):
+        self.active = False
+        self.x = -160.0
+        self.y = 105.0
+        self.speed = 3.4
+
+    def launch(self):
+        self.active = True
+        self.x = -160.0
+        self.y = random.uniform(78, 138)
+
+    def update(self):
+        if not self.active:
+            return
+        self.x += self.speed
+        self.y += math.sin(self.x * 0.03) * 0.35
+        if self.x > WIDTH + 180:
+            self.active = False
+
+    def draw(self, surface):
+        if not self.active:
+            return
+        ix, iy = int(self.x), int(self.y)
+        # Traîneau
+        pygame.draw.rect(surface, OUTLINE, (ix - 24, iy - 12, 42, 18))
+        pygame.draw.rect(surface, (206, 56, 72), (ix - 22, iy - 10, 38, 14))
+        pygame.draw.line(surface, STAR_GOLD, (ix - 28, iy + 8), (ix + 22, iy + 8), 3)
+        # Renne voxel devant
+        rx, ry = ix + 52, iy - 6
+        pygame.draw.line(surface, STAR_GOLD, (ix + 18, iy - 2), (rx - 10, ry + 4), 2)
+        pygame.draw.rect(surface, OUTLINE, (rx - 12, ry - 4, 24, 14))
+        pygame.draw.rect(surface, WOOD_LIGHT, (rx - 10, ry - 2, 20, 10))
+        pygame.draw.rect(surface, OUTLINE, (rx + 8, ry - 12, 10, 10))
+        pygame.draw.rect(surface, WOOD_LIGHT, (rx + 10, ry - 10, 6, 6))
+        pygame.draw.rect(surface, (255, 76, 86), (rx + 15, ry - 8, 4, 4))  # Nez rouge
+
+
+def draw_cabin(surface, x, base_y, warm_boost, palette, ticks):
+    # Cheminée
+    pygame.draw.rect(surface, OUTLINE, (x + 62, base_y - 182, 28, 64))
+    pygame.draw.rect(surface, (112, 74, 68), (x + 65, base_y - 179, 22, 60))
+    pygame.draw.rect(surface, SNOW_TOP, (x + 60, base_y - 186, 32, 8))
+
+    # Murs du chalet en rondins
+    pygame.draw.rect(surface, OUTLINE, (x - 110, base_y - 110, 220, 110))
+    pygame.draw.rect(surface, WOOD_DARK, (x - 106, base_y - 106, 212, 104))
+    for ly in range(base_y - 98, base_y - 6, 16):
+        pygame.draw.line(surface, WOOD_LIGHT, (x - 104, ly), (x + 104, ly), 6)
+
+    # Porte
+    pygame.draw.rect(surface, OUTLINE, (x - 18, base_y - 62, 36, 62))
+    pygame.draw.rect(surface, (118, 68, 48), (x - 14, base_y - 58, 28, 56))
+    pygame.draw.rect(surface, STAR_GOLD, (x + 6, base_y - 30, 5, 5))
+
+    # Fenêtres lumineuses
+    win_col = WINDOW_BRIGHT if warm_boost > 0 else WINDOW_WARM
+    for wx in (x - 84, x + 42):
+        halo = pygame.Surface((74, 74), pygame.SRCALPHA)
+        pygame.draw.circle(halo, (*win_col, 72 if warm_boost > 0 else 44), (37, 37), 34)
+        surface.blit(halo, (wx - 15, base_y - 84))
+        pygame.draw.rect(surface, OUTLINE, (wx - 3, base_y - 68, 46, 40))
+        pygame.draw.rect(surface, win_col, (wx, base_y - 65, 40, 34))
+        pygame.draw.line(surface, WOOD_DARK, (wx + 20, base_y - 65), (wx + 20, base_y - 31), 3)
+        pygame.draw.line(surface, WOOD_DARK, (wx, base_y - 48), (wx + 40, base_y - 48), 3)
+
+    # Toit enneigé
+    roof_pts = [(x - 134, base_y - 104), (x, base_y - 190), (x + 134, base_y - 104)]
+    pygame.draw.polygon(surface, ROOF_DARK, roof_pts)
+    pygame.draw.polygon(surface, OUTLINE, roof_pts, 3)
+    snow_pts = [(x - 138, base_y - 104), (x, base_y - 194), (x + 138, base_y - 104), (x + 120, base_y - 96), (x, base_y - 174), (x - 120, base_y - 96)]
+    pygame.draw.polygon(surface, SNOW_TOP, snow_pts)
+
+    # Guirlande lumineuse sous le toit
+    for i in range(13):
+        gx = x - 108 + i * 18
+        gy = base_y - 98 + int(math.sin(i * 0.8 + ticks * 0.004) * 3)
+        col = palette[(i + ticks // 260) % len(palette)]
+        pygame.draw.rect(surface, OUTLINE, (gx - 4, gy - 4, 8, 8))
+        pygame.draw.rect(surface, col, (gx - 3, gy - 3, 6, 6))
+
+
+def draw_christmas_tree(surface, x, base_y, palette, twinkle_boost, ticks):
+    # Tronc
+    pygame.draw.rect(surface, OUTLINE, (x - 16, base_y - 34, 32, 34))
+    pygame.draw.rect(surface, WOOD_DARK, (x - 12, base_y - 32, 24, 30))
+
+    tiers = [
+        (base_y - 34, 136, 46, PINE_DARK),
+        (base_y - 78, 108, 44, PINE_MID),
+        (base_y - 120, 80, 42, PINE_LIGHT),
+        (base_y - 158, 52, 36, PINE_MID),
+    ]
+    for ty, tw, th, col in tiers:
+        rect = pygame.Rect(x - tw // 2, ty - th, tw, th)
+        pygame.draw.rect(surface, OUTLINE, rect.inflate(4, 4))
+        pygame.draw.rect(surface, col, rect)
+        # Neige sur les branches
+        pygame.draw.rect(surface, SNOW_TOP, (rect.left + 4, rect.top, rect.width - 8, 6))
+
+    # Boules scintillantes
+    ornaments = [
+        (-42, -52), (0, -48), (40, -54),
+        (-30, -92), (16, -98), (34, -88),
+        (-18, -132), (20, -136), (0, -168),
+    ]
+    speed = 120 if twinkle_boost > 0 else 280
+    for idx, (ox, oy) in enumerate(ornaments):
+        col = palette[(idx + ticks // speed) % len(palette)]
+        gx, gy = x + ox, base_y + oy
+        glow_r = 13 if twinkle_boost > 0 else 9
+        glow = pygame.Surface((glow_r * 2, glow_r * 2), pygame.SRCALPHA)
+        pygame.draw.circle(glow, (*col, 85 if twinkle_boost > 0 else 50), (glow_r, glow_r), glow_r)
+        surface.blit(glow, (gx - glow_r, gy - glow_r))
+        pygame.draw.rect(surface, OUTLINE, (gx - 5, gy - 5, 10, 10))
+        pygame.draw.rect(surface, col, (gx - 4, gy - 4, 8, 8))
+
+    # Étoile dorée au sommet
+    sy = base_y - 208
+    star_glow = pygame.Surface((48, 48), pygame.SRCALPHA)
+    pygame.draw.circle(star_glow, (*STAR_GOLD, 95), (24, 24), 22)
+    surface.blit(star_glow, (x - 24, sy - 24))
+    pygame.draw.rect(surface, OUTLINE, (x - 10, sy - 10, 20, 20))
+    pygame.draw.rect(surface, STAR_GOLD, (x - 8, sy - 8, 16, 16))
+
+
+def draw_snowman(surface, x, base_y):
+    for r, oy in [(22, -20), (16, -50), (12, -74)]:
+        rect = pygame.Rect(x - r, base_y + oy - r // 2, r * 2, r * 2)
+        pygame.draw.rect(surface, OUTLINE, rect.inflate(4, 4))
+        pygame.draw.rect(surface, SNOW_TOP, rect)
+    # Écharpe et nez carotte
+    pygame.draw.rect(surface, (222, 68, 88), (x - 14, base_y - 62, 28, 7))
+    pygame.draw.rect(surface, (255, 138, 56), (x + 2, base_y - 74, 10, 4))
+    pygame.draw.rect(surface, OUTLINE, (x - 6, base_y - 78, 3, 3))
+    pygame.draw.rect(surface, OUTLINE, (x + 3, base_y - 78, 3, 3))
+
+
+storm_mode = False
+garland_idx = 0
+warm_boost = 0
+twinkle_boost = 0
+snowflakes = [SnowFlake() for _ in range(95)]
+smoke_puffs = []
+gifts = [GiftBox(665, 540), GiftBox(735, 546)]
+sleigh = SantaSleigh()
+smoke_timer = 0
+sleigh_timer = 180
+
+cabin_rect = pygame.Rect(210, 320, 240, 190)
+tree_rect = pygame.Rect(615, 310, 150, 230)
+
+running = True
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            mx, my = event.pos
+            if cabin_rect.collidepoint(mx, my):
+                warm_boost = 75
+            elif tree_rect.collidepoint(mx, my):
+                twinkle_boost = 95
+            elif my < 220:
+                sleigh.launch()
+            else:
+                gifts.append(GiftBox(mx, max(515, min(610, my))))
+                if len(gifts) > 14:
+                    gifts.pop(0)
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_s:
+                storm_mode = not storm_mode
+            elif event.key == pygame.K_l:
+                garland_idx = (garland_idx + 1) % len(GARLAND_MODES)
+            elif event.key == pygame.K_g:
+                gifts.append(GiftBox(random.randint(610, 790), random.randint(528, 565)))
+                if len(gifts) > 14:
+                    gifts.pop(0)
+            elif event.key == pygame.K_t:
+                sleigh.launch()
+            elif event.key == pygame.K_r:
+                storm_mode = False
+                garland_idx = 0
+                gifts = [GiftBox(665, 540), GiftBox(735, 546)]
+                smoke_puffs.clear()
+                sleigh.active = False
+
+    if warm_boost > 0:
+        warm_boost -= 1
+    if twinkle_boost > 0:
+        twinkle_boost -= 1
+
+    smoke_timer += 1
+    if smoke_timer >= 20:
+        smoke_timer = 0
+        smoke_puffs.append(SmokePuff(330 + 76, 316))
+
+    sleigh_timer -= 1
+    if sleigh_timer <= 0 and not sleigh.active:
+        sleigh.launch()
+        sleigh_timer = random.randint(360, 560)
+
+    sleigh.update()
+    for sf in snowflakes:
+        sf.update(storm=storm_mode)
+    for sp in smoke_puffs[:]:
+        sp.update()
+        if sp.life <= 0:
+            smoke_puffs.remove(sp)
+    for g in gifts:
+        g.update()
+
+    ticks = pygame.time.get_ticks()
+    palette = GARLAND_MODES[garland_idx]
+
+    screen.fill(NIGHT_SKY)
+    for i in range(36):
+        sx = (i * 97 + 41) % (WIDTH - 40) + 20
+        sy = (i * 53 + 23) % 210 + 18
+        if math.sin(ticks * 0.003 + i) > -0.3:
+            pygame.draw.rect(screen, (242, 246, 255), (sx, sy, 3, 3))
+
+    # Lune voxel
+    pygame.draw.rect(screen, OUTLINE, (760, 56, 66, 66))
+    pygame.draw.rect(screen, (252, 244, 212), (764, 60, 58, 58))
+
+    sleigh.draw(screen)
+
+    # Collines enneigées
+    for i in range(14):
+        mx = i * 74
+        mh = 85 + int(math.sin(i * 0.9) * 26)
+        pygame.draw.rect(screen, HILL_FAR, (mx, 390 - mh, 78, mh + 60))
+    for i in range(16):
+        mx = i * 64
+        mh = 52 + int(math.cos(i * 0.8) * 18)
+        pygame.draw.rect(screen, HILL_NEAR, (mx, 445 - mh, 68, mh + 60))
+
+    # Sol enneigé
+    pygame.draw.rect(screen, SNOW_SHADOW, (0, 465, WIDTH, HEIGHT - 465))
+    pygame.draw.rect(screen, SNOW_TOP, (0, 455, WIDTH, 26))
+
+    for sp in smoke_puffs:
+        sp.draw(screen)
+
+    draw_cabin(screen, 330, 505, warm_boost, palette, ticks)
+    draw_christmas_tree(screen, 690, 535, palette, twinkle_boost, ticks)
+    draw_snowman(screen, 520, 528)
+
+    for g in gifts:
+        g.draw(screen)
+
+    for sf in snowflakes:
+        sf.draw(screen)
+
+    title = font_title.render("VOXEL CHRISTMAS CABIN NOCTURNE", True, TEXT_COLOR)
+    screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 14))
+
+    stats = font_small.render(
+        f"Neige : {'TEMPÊTE' if storm_mode else 'DOUCE'} | Cadeaux : {len(gifts)} | Guirlandes : #{garland_idx + 1}",
+        True,
+        STAR_GOLD,
+    )
+    screen.blit(stats, (40, 44))
+
+    inst = font_small.render("S : Neige | L : Guirlandes | G : Cadeau | T : Traîneau | CLIC : Interagir | R : Reset", True, GRAY)
+    screen.blit(inst, (WIDTH - inst.get_width() - 40, 44))
+
+    pygame.display.flip()
+    clock.tick(60)
+
+pygame.quit()
+sys.exit()
