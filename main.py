@@ -13,7 +13,7 @@ except pygame.error:
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Christmas Cabin Nocturne — Chimes & Crackle")
+pygame.display.set_caption("Voxel Christmas Cabin Nocturne — Sleeping Puppy")
 clock = pygame.time.Clock()
 
 # Palette Voxel Noël Nocturne
@@ -32,6 +32,9 @@ PINE_DARK = (26, 72, 56)
 PINE_MID = (38, 104, 76)
 PINE_LIGHT = (64, 142, 98)
 STAR_GOLD = (255, 224, 96)
+DOG_FUR = (212, 166, 124)
+DOG_DARK = (154, 108, 74)
+DOG_COLLAR = (224, 68, 88)
 OUTLINE = (16, 18, 28)
 TEXT_COLOR = (248, 248, 255)
 GRAY = (164, 174, 206)
@@ -50,6 +53,7 @@ GIFT_COLORS = [
 
 font_title = pygame.font.SysFont("Arial", 20, bold=True)
 font_small = pygame.font.SysFont("Arial", 14)
+font_zzz = pygame.font.SysFont("Arial", 13, bold=True)
 
 
 class ChristmasAudioEngine:
@@ -92,7 +96,6 @@ class ChristmasAudioEngine:
         return pygame.mixer.Sound(buffer=buf.tobytes())
 
     def _build_sounds(self):
-        # Motif doux inspiré d'un carillon de Noël (Sol majeur / pentatonique chaleureuse)
         notes = [783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99, 987.77]
         self.chime_sounds = [self._tone_buffer(f, 0.52, volume=0.16) for f in notes]
         self.crackle_sounds = [self._crackle_buffer(0.12 + 0.02 * k, volume=0.24) for k in range(4)]
@@ -108,6 +111,69 @@ class ChristmasAudioEngine:
         if not self.enabled or not self.crackle_sounds:
             return
         random.choice(self.crackle_sounds).play()
+
+
+class SleepingPuppy:
+    def __init__(self, x, base_y):
+        self.x = int(x)
+        self.base_y = int(base_y)
+        self.wag_timer = 0
+        self.breath_phase = 0.0
+        self.zzz_phase = 0.0
+
+    def get_rect(self):
+        return pygame.Rect(self.x - 24, self.base_y - 26, 48, 28)
+
+    def pet(self):
+        self.wag_timer = 110
+
+    def update(self):
+        self.breath_phase += 0.055
+        self.zzz_phase += 0.025
+        if self.wag_timer > 0:
+            self.wag_timer -= 1
+
+    def draw(self, surface):
+        breath = int(math.sin(self.breath_phase) * 1.5)
+        x, y = self.x, self.base_y
+
+        # Ombre douce sur la neige
+        shadow = pygame.Surface((52, 12), pygame.SRCALPHA)
+        pygame.draw.ellipse(shadow, (130, 154, 192, 95), (0, 0, 52, 12))
+        surface.blit(shadow, (x - 26, y - 4))
+
+        # Queue qui frétille doucement si caressé
+        wag = int(math.sin(self.breath_phase * 5.0) * 6) if self.wag_timer > 0 else 0
+        pygame.draw.rect(surface, OUTLINE, (x - 25, y - 18 + wag, 10, 8))
+        pygame.draw.rect(surface, DOG_DARK, (x - 23, y - 16 + wag, 6, 4))
+
+        # Corps recroquevillé
+        body = pygame.Rect(x - 18, y - 18 + breath, 32, 16 - breath // 2)
+        pygame.draw.rect(surface, OUTLINE, body.inflate(4, 4))
+        pygame.draw.rect(surface, DOG_FUR, body)
+
+        # Collier rouge avec grelot doré
+        pygame.draw.rect(surface, DOG_COLLAR, (x + 2, y - 17 + breath, 6, 13))
+        pygame.draw.rect(surface, STAR_GOLD, (x + 5, y - 6 + breath, 4, 4))
+
+        # Tête endormie + oreille tombante
+        head = pygame.Rect(x + 6, y - 24 + breath, 18, 15)
+        pygame.draw.rect(surface, OUTLINE, head.inflate(4, 4))
+        pygame.draw.rect(surface, DOG_FUR, head)
+        pygame.draw.rect(surface, DOG_DARK, (x + 6, y - 22 + breath, 6, 11))
+        # Paupière close
+        pygame.draw.line(surface, OUTLINE, (x + 15, y - 16 + breath), (x + 21, y - 16 + breath), 2)
+
+        # Petits 'z' flottants quand il dort
+        if self.wag_timer == 0:
+            for k in range(3):
+                t = (self.zzz_phase + k * 0.45) % 1.0
+                zx = int(x + 22 + t * 14 + math.sin(t * 6.0) * 2)
+                zy = int(y - 28 - t * 26)
+                alpha = int(210 * (1.0 - t))
+                txt = font_zzz.render("z", True, (238, 244, 255))
+                txt.set_alpha(alpha)
+                surface.blit(txt, (zx, zy))
 
 
 class ShootingStar:
@@ -402,6 +468,7 @@ def draw_snowman(surface, x, base_y):
 
 
 audio = ChristmasAudioEngine(enabled=True)
+puppy = SleepingPuppy(418, 558)
 
 storm_mode = False
 aurora_on = True
@@ -433,7 +500,10 @@ while running:
             running = False
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             mx, my = event.pos
-            if fire_rect.collidepoint(mx, my):
+            if puppy.get_rect().collidepoint(mx, my):
+                puppy.pet()
+                audio.play_chime()
+            elif fire_rect.collidepoint(mx, my):
                 fire_boost = 80
                 audio.play_crackle()
                 for _ in range(10):
@@ -453,7 +523,10 @@ while running:
                 if len(gifts) > 14:
                     gifts.pop(0)
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_m:
+            if event.key == pygame.K_d:
+                puppy.pet()
+                audio.play_chime()
+            elif event.key == pygame.K_m:
                 audio.enabled = not audio.enabled
             elif event.key == pygame.K_c:
                 audio.play_chime()
@@ -488,6 +561,7 @@ while running:
                 aurora_on = True
                 windows_on = True
                 garland_idx = 0
+                puppy.wag_timer = 0
                 gifts = [GiftBox(665, 540), GiftBox(735, 546)]
                 smoke_puffs.clear()
                 sparks.clear()
@@ -526,6 +600,7 @@ while running:
         star_timer = random.randint(260, 460)
         shooting_stars.append(ShootingStar())
 
+    puppy.update()
     sleigh.update()
     for sf in snowflakes:
         sf.update(storm=storm_mode)
@@ -584,6 +659,7 @@ while running:
     draw_christmas_tree(screen, 690, 535, palette, twinkle_boost, ticks)
     draw_snowman(screen, 536, 532)
     draw_campfire(screen, 466, 548, fire_boost, ticks)
+    puppy.draw(screen)
 
     for ck in sparks:
         ck.draw(screen)
@@ -594,18 +670,18 @@ while running:
     for sf in snowflakes:
         sf.draw(screen)
 
-    title = font_title.render("VOXEL CHRISTMAS CABIN NOCTURNE — AUDIO", True, TEXT_COLOR)
+    title = font_title.render("VOXEL CHRISTMAS CABIN NOCTURNE — CHIOT ENDORMI", True, TEXT_COLOR)
     screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 14))
 
-    audio_label = "ON" if audio.enabled else "OFF"
+    puppy_state = "FRÉTILLE" if puppy.wag_timer > 0 else "DORT"
     stats = font_small.render(
-        f"Audio : {audio_label} | Fenêtres : {'ON' if windows_on else 'OFF'} | Cadeaux : {len(gifts)}",
+        f"Chiot : {puppy_state} | Audio : {'ON' if audio.enabled else 'OFF'} | Cadeaux : {len(gifts)}",
         True,
         STAR_GOLD,
     )
     screen.blit(stats, (40, 44))
 
-    inst = font_small.render("M : Audio | C : Carillon | W : Fenêtres | F : Feu | S : Neige | L : Guirlandes | G : Cadeau", True, GRAY)
+    inst = font_small.render("D : Caresser | M : Audio | C : Carillon | W : Fenêtres | F : Feu | S : Neige | G : Cadeau", True, GRAY)
     screen.blit(inst, (WIDTH - inst.get_width() - 40, 44))
 
     pygame.display.flip()
