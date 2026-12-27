@@ -13,7 +13,7 @@ except pygame.error:
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Christmas Cabin Nocturne — Sleeping Puppy")
+pygame.display.set_caption("Voxel Christmas Cabin Nocturne — Hot Cocoa")
 clock = pygame.time.Clock()
 
 # Palette Voxel Noël Nocturne
@@ -35,6 +35,9 @@ STAR_GOLD = (255, 224, 96)
 DOG_FUR = (212, 166, 124)
 DOG_DARK = (154, 108, 74)
 DOG_COLLAR = (224, 68, 88)
+MUG_RED = (214, 66, 84)
+COCOA_BROWN = (96, 54, 36)
+CREAM_WHITE = (252, 244, 232)
 OUTLINE = (16, 18, 28)
 TEXT_COLOR = (248, 248, 255)
 GRAY = (164, 174, 206)
@@ -113,6 +116,75 @@ class ChristmasAudioEngine:
         random.choice(self.crackle_sounds).play()
 
 
+class CocoaSteam:
+    def __init__(self, x, y):
+        self.x = float(x + random.randint(-3, 3))
+        self.y = float(y)
+        self.vx = random.uniform(-0.18, 0.22)
+        self.vy = random.uniform(-0.75, -0.4)
+        self.size = random.choice([4, 5, 6])
+        self.life = 46
+        self.max_life = 46
+
+    def update(self):
+        self.x += self.vx + math.sin(self.life * 0.2) * 0.12
+        self.y += self.vy
+        self.life -= 1
+
+    def draw(self, surface):
+        if self.life <= 0:
+            return
+        alpha = max(0, min(155, int((self.life / self.max_life) * 155)))
+        sz = self.size
+        s = pygame.Surface((sz + 2, sz + 2), pygame.SRCALPHA)
+        pygame.draw.rect(s, (242, 246, 255, alpha), (1, 1, sz, sz))
+        surface.blit(s, (int(self.x) - sz // 2, int(self.y) - sz // 2))
+
+
+class HotCocoaMug:
+    def __init__(self, x, base_y):
+        self.x = int(x)
+        self.base_y = int(base_y)
+        self.boost = 0
+
+    def get_rect(self):
+        return pygame.Rect(self.x - 16, self.base_y - 34, 34, 36)
+
+    def warm_up(self):
+        self.boost = 60
+
+    def update(self):
+        if self.boost > 0:
+            self.boost -= 1
+
+    def draw(self, surface):
+        x, y = self.x, self.base_y
+        # Ombre douce
+        shadow = pygame.Surface((32, 8), pygame.SRCALPHA)
+        pygame.draw.ellipse(shadow, (130, 154, 192, 95), (0, 0, 32, 8))
+        surface.blit(shadow, (x - 16, y - 3))
+
+        # Souche en bois
+        stump = pygame.Rect(x - 13, y - 14, 26, 14)
+        pygame.draw.rect(surface, OUTLINE, stump.inflate(4, 4))
+        pygame.draw.rect(surface, WOOD_DARK, stump)
+        pygame.draw.rect(surface, WOOD_LIGHT, (stump.left + 2, stump.top + 2, stump.width - 4, 4))
+
+        # Anse de la tasse
+        pygame.draw.rect(surface, OUTLINE, (x + 6, y - 24, 7, 9))
+        pygame.draw.rect(surface, MUG_RED, (x + 7, y - 23, 5, 7))
+        pygame.draw.rect(surface, SNOW_TOP, (x + 8, y - 21, 3, 3))
+
+        # Corps de la tasse voxel
+        mug = pygame.Rect(x - 7, y - 26, 14, 13)
+        pygame.draw.rect(surface, OUTLINE, mug.inflate(2, 2))
+        pygame.draw.rect(surface, MUG_RED, mug)
+        # Chocolat chaud + mini guimauve
+        pygame.draw.rect(surface, COCOA_BROWN, (x - 6, y - 26, 12, 3))
+        pygame.draw.rect(surface, CREAM_WHITE, (x - 3, y - 27, 4, 3))
+        pygame.draw.rect(surface, CREAM_WHITE, (x + 2, y - 26, 3, 2))
+
+
 class SleepingPuppy:
     def __init__(self, x, base_y):
         self.x = int(x)
@@ -137,34 +209,27 @@ class SleepingPuppy:
         breath = int(math.sin(self.breath_phase) * 1.5)
         x, y = self.x, self.base_y
 
-        # Ombre douce sur la neige
         shadow = pygame.Surface((52, 12), pygame.SRCALPHA)
         pygame.draw.ellipse(shadow, (130, 154, 192, 95), (0, 0, 52, 12))
         surface.blit(shadow, (x - 26, y - 4))
 
-        # Queue qui frétille doucement si caressé
         wag = int(math.sin(self.breath_phase * 5.0) * 6) if self.wag_timer > 0 else 0
         pygame.draw.rect(surface, OUTLINE, (x - 25, y - 18 + wag, 10, 8))
         pygame.draw.rect(surface, DOG_DARK, (x - 23, y - 16 + wag, 6, 4))
 
-        # Corps recroquevillé
         body = pygame.Rect(x - 18, y - 18 + breath, 32, 16 - breath // 2)
         pygame.draw.rect(surface, OUTLINE, body.inflate(4, 4))
         pygame.draw.rect(surface, DOG_FUR, body)
 
-        # Collier rouge avec grelot doré
         pygame.draw.rect(surface, DOG_COLLAR, (x + 2, y - 17 + breath, 6, 13))
         pygame.draw.rect(surface, STAR_GOLD, (x + 5, y - 6 + breath, 4, 4))
 
-        # Tête endormie + oreille tombante
         head = pygame.Rect(x + 6, y - 24 + breath, 18, 15)
         pygame.draw.rect(surface, OUTLINE, head.inflate(4, 4))
         pygame.draw.rect(surface, DOG_FUR, head)
         pygame.draw.rect(surface, DOG_DARK, (x + 6, y - 22 + breath, 6, 11))
-        # Paupière close
         pygame.draw.line(surface, OUTLINE, (x + 15, y - 16 + breath), (x + 21, y - 16 + breath), 2)
 
-        # Petits 'z' flottants quand il dort
         if self.wag_timer == 0:
             for k in range(3):
                 t = (self.zzz_phase + k * 0.45) % 1.0
@@ -469,6 +534,7 @@ def draw_snowman(surface, x, base_y):
 
 audio = ChristmasAudioEngine(enabled=True)
 puppy = SleepingPuppy(418, 558)
+cocoa_mug = HotCocoaMug(502, 556)
 
 storm_mode = False
 aurora_on = True
@@ -479,11 +545,13 @@ twinkle_boost = 0
 fire_boost = 0
 snowflakes = [SnowFlake() for _ in range(95)]
 smoke_puffs = []
+cocoa_steam = []
 sparks = []
 shooting_stars = []
 gifts = [GiftBox(665, 540), GiftBox(735, 546)]
 sleigh = SantaSleigh()
 smoke_timer = 0
+steam_timer = 0
 spark_timer = 0
 crackle_timer = 140
 sleigh_timer = 180
@@ -500,7 +568,12 @@ while running:
             running = False
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             mx, my = event.pos
-            if puppy.get_rect().collidepoint(mx, my):
+            if cocoa_mug.get_rect().collidepoint(mx, my):
+                cocoa_mug.warm_up()
+                audio.play_chime()
+                for _ in range(6):
+                    cocoa_steam.append(CocoaSteam(cocoa_mug.x, cocoa_mug.base_y - 28))
+            elif puppy.get_rect().collidepoint(mx, my):
                 puppy.pet()
                 audio.play_chime()
             elif fire_rect.collidepoint(mx, my):
@@ -523,7 +596,12 @@ while running:
                 if len(gifts) > 14:
                     gifts.pop(0)
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_d:
+            if event.key == pygame.K_h:
+                cocoa_mug.warm_up()
+                audio.play_chime()
+                for _ in range(6):
+                    cocoa_steam.append(CocoaSteam(cocoa_mug.x, cocoa_mug.base_y - 28))
+            elif event.key == pygame.K_d:
                 puppy.pet()
                 audio.play_chime()
             elif event.key == pygame.K_m:
@@ -562,8 +640,10 @@ while running:
                 windows_on = True
                 garland_idx = 0
                 puppy.wag_timer = 0
+                cocoa_mug.boost = 0
                 gifts = [GiftBox(665, 540), GiftBox(735, 546)]
                 smoke_puffs.clear()
+                cocoa_steam.clear()
                 sparks.clear()
                 shooting_stars.clear()
                 sleigh.active = False
@@ -579,6 +659,11 @@ while running:
     if smoke_timer >= 20:
         smoke_timer = 0
         smoke_puffs.append(SmokePuff(330 + 76, 316))
+
+    steam_timer += 1
+    if steam_timer >= (10 if cocoa_mug.boost > 0 else 24):
+        steam_timer = 0
+        cocoa_steam.append(CocoaSteam(cocoa_mug.x, cocoa_mug.base_y - 28))
 
     spark_timer += 1
     if spark_timer >= 10:
@@ -601,6 +686,7 @@ while running:
         shooting_stars.append(ShootingStar())
 
     puppy.update()
+    cocoa_mug.update()
     sleigh.update()
     for sf in snowflakes:
         sf.update(storm=storm_mode)
@@ -608,6 +694,10 @@ while running:
         sp.update()
         if sp.life <= 0:
             smoke_puffs.remove(sp)
+    for cs in cocoa_steam[:]:
+        cs.update()
+        if cs.life <= 0:
+            cocoa_steam.remove(cs)
     for ck in sparks[:]:
         ck.update()
         if ck.life <= 0:
@@ -650,7 +740,7 @@ while running:
         pygame.draw.rect(screen, HILL_NEAR, (mx, 445 - mh, 68, mh + 60))
 
     pygame.draw.rect(screen, SNOW_SHADOW, (0, 465, WIDTH, HEIGHT - 465))
-    pygame.draw.rect(screen, SNOW_TOP, (0, 455, WIDTH, 26))
+    pygame.draw.rect(surface=screen, color=SNOW_TOP, rect=(0, 455, WIDTH, 26))
 
     for sp in smoke_puffs:
         sp.draw(screen)
@@ -660,6 +750,10 @@ while running:
     draw_snowman(screen, 536, 532)
     draw_campfire(screen, 466, 548, fire_boost, ticks)
     puppy.draw(screen)
+    cocoa_mug.draw(screen)
+
+    for cs in cocoa_steam:
+        cs.draw(screen)
 
     for ck in sparks:
         ck.draw(screen)
@@ -670,7 +764,7 @@ while running:
     for sf in snowflakes:
         sf.draw(screen)
 
-    title = font_title.render("VOXEL CHRISTMAS CABIN NOCTURNE — CHIOT ENDORMI", True, TEXT_COLOR)
+    title = font_title.render("VOXEL CHRISTMAS CABIN NOCTURNE — CHOCOLAT CHAUD", True, TEXT_COLOR)
     screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 14))
 
     puppy_state = "FRÉTILLE" if puppy.wag_timer > 0 else "DORT"
@@ -681,7 +775,7 @@ while running:
     )
     screen.blit(stats, (40, 44))
 
-    inst = font_small.render("D : Caresser | M : Audio | C : Carillon | W : Fenêtres | F : Feu | S : Neige | G : Cadeau", True, GRAY)
+    inst = font_small.render("H : Chocolat | D : Caresser | M : Audio | C : Carillon | W : Fenêtres | F : Feu | G : Cadeau", True, GRAY)
     screen.blit(inst, (WIDTH - inst.get_width() - 40, 44))
 
     pygame.display.flip()
