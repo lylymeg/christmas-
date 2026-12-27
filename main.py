@@ -13,7 +13,7 @@ except pygame.error:
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Christmas Cabin Nocturne — Hot Cocoa")
+pygame.display.set_caption("Voxel Christmas Cabin Nocturne — Train, Lanterns & Capture")
 clock = pygame.time.Clock()
 
 # Palette Voxel Noël Nocturne
@@ -116,6 +116,84 @@ class ChristmasAudioEngine:
         random.choice(self.crackle_sounds).play()
 
 
+class HolidayLantern:
+    def __init__(self, x, top_y, phase=0.0):
+        self.x = int(x)
+        self.top_y = int(top_y)
+        self.phase = float(phase)
+        self.boost = 0
+
+    def get_rect(self):
+        return pygame.Rect(self.x - 18, self.top_y + 24, 36, 42)
+
+    def flare(self):
+        self.boost = 75
+
+    def update(self):
+        self.phase += 0.045
+        if self.boost > 0:
+            self.boost -= 1
+
+    def draw(self, surface):
+        # Poteau en bois
+        pygame.draw.rect(surface, OUTLINE, (self.x - 4, self.top_y, 8, 92))
+        pygame.draw.rect(surface, WOOD_DARK, (self.x - 2, self.top_y + 2, 4, 88))
+        pygame.draw.rect(surface, OUTLINE, (self.x - 2, self.top_y + 12, 24, 6))
+        pygame.draw.rect(surface, WOOD_LIGHT, (self.x, self.top_y + 14, 20, 2))
+
+        swing = int(math.sin(self.phase) * 4)
+        lx = self.x + 18 + swing
+        ly = self.top_y + 20
+        pygame.draw.line(surface, OUTLINE, (self.x + 18, self.top_y + 16), (lx, ly + 8), 2)
+
+        glow_r = 34 if self.boost > 0 else 22
+        glow = pygame.Surface((glow_r * 2, glow_r * 2), pygame.SRCALPHA)
+        pygame.draw.circle(glow, (*STAR_GOLD, 82 if self.boost > 0 else 44), (glow_r, glow_r), glow_r)
+        surface.blit(glow, (lx - glow_r, ly + 16 - glow_r))
+
+        pygame.draw.rect(surface, OUTLINE, (lx - 7, ly + 8, 14, 20))
+        pygame.draw.rect(surface, WINDOW_BRIGHT if self.boost > 0 else WINDOW_WARM, (lx - 5, ly + 10, 10, 16))
+
+
+class ToyTrain:
+    def __init__(self, track_y):
+        self.track_y = int(track_y)
+        self.x = -180.0
+        self.speed = 1.65
+        self.active = True
+
+    def update(self):
+        if not self.active:
+            return
+        self.x += self.speed
+        if self.x > WIDTH + 220:
+            self.x = -220.0
+
+    def draw(self, surface):
+        # Rail enneigé discret
+        pygame.draw.line(surface, (112, 124, 152), (40, self.track_y + 12), (WIDTH - 40, self.track_y + 12), 3)
+        if not self.active:
+            return
+
+        ix = int(self.x)
+        iy = self.track_y
+
+        # Locomotive
+        pygame.draw.rect(surface, OUTLINE, (ix, iy - 16, 44, 26))
+        pygame.draw.rect(surface, (196, 56, 72), (ix + 2, iy - 14, 40, 22))
+        pygame.draw.rect(surface, OUTLINE, (ix + 30, iy - 24, 10, 10))
+        pygame.draw.rect(surface, STAR_GOLD, (ix + 32, iy - 22, 6, 6))
+        pygame.draw.rect(surface, WINDOW_BRIGHT, (ix + 44, iy - 10, 6, 8))
+
+        # Deux wagons pastel
+        wagons = [(-56, (72, 156, 118)), (-112, (118, 146, 218))]
+        for offset, col in wagons:
+            wx = ix + offset
+            pygame.draw.rect(surface, OUTLINE, (wx, iy - 13, 46, 23))
+            pygame.draw.rect(surface, col, (wx + 2, iy - 11, 42, 19))
+            pygame.draw.rect(surface, SNOW_TOP, (wx + 6, iy - 15, 34, 4))
+
+
 class CocoaSteam:
     def __init__(self, x, y):
         self.x = float(x + random.randint(-3, 3))
@@ -159,27 +237,22 @@ class HotCocoaMug:
 
     def draw(self, surface):
         x, y = self.x, self.base_y
-        # Ombre douce
         shadow = pygame.Surface((32, 8), pygame.SRCALPHA)
         pygame.draw.ellipse(shadow, (130, 154, 192, 95), (0, 0, 32, 8))
         surface.blit(shadow, (x - 16, y - 3))
 
-        # Souche en bois
         stump = pygame.Rect(x - 13, y - 14, 26, 14)
         pygame.draw.rect(surface, OUTLINE, stump.inflate(4, 4))
         pygame.draw.rect(surface, WOOD_DARK, stump)
         pygame.draw.rect(surface, WOOD_LIGHT, (stump.left + 2, stump.top + 2, stump.width - 4, 4))
 
-        # Anse de la tasse
         pygame.draw.rect(surface, OUTLINE, (x + 6, y - 24, 7, 9))
         pygame.draw.rect(surface, MUG_RED, (x + 7, y - 23, 5, 7))
         pygame.draw.rect(surface, SNOW_TOP, (x + 8, y - 21, 3, 3))
 
-        # Corps de la tasse voxel
         mug = pygame.Rect(x - 7, y - 26, 14, 13)
         pygame.draw.rect(surface, OUTLINE, mug.inflate(2, 2))
         pygame.draw.rect(surface, MUG_RED, mug)
-        # Chocolat chaud + mini guimauve
         pygame.draw.rect(surface, COCOA_BROWN, (x - 6, y - 26, 12, 3))
         pygame.draw.rect(surface, CREAM_WHITE, (x - 3, y - 27, 4, 3))
         pygame.draw.rect(surface, CREAM_WHITE, (x + 2, y - 26, 3, 2))
@@ -535,6 +608,8 @@ def draw_snowman(surface, x, base_y):
 audio = ChristmasAudioEngine(enabled=True)
 puppy = SleepingPuppy(418, 558)
 cocoa_mug = HotCocoaMug(502, 556)
+lanterns = [HolidayLantern(168, 442, 0.0), HolidayLantern(812, 446, 2.2)]
+train = ToyTrain(604)
 
 storm_mode = False
 aurora_on = True
@@ -543,6 +618,7 @@ garland_idx = 0
 warm_boost = 0
 twinkle_boost = 0
 fire_boost = 0
+capture_toast = 0
 snowflakes = [SnowFlake() for _ in range(95)]
 smoke_puffs = []
 cocoa_steam = []
@@ -568,7 +644,11 @@ while running:
             running = False
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             mx, my = event.pos
-            if cocoa_mug.get_rect().collidepoint(mx, my):
+            clicked_lantern = next((lt for lt in lanterns if lt.get_rect().collidepoint(mx, my)), None)
+            if clicked_lantern:
+                clicked_lantern.flare()
+                audio.play_chime()
+            elif cocoa_mug.get_rect().collidepoint(mx, my):
                 cocoa_mug.warm_up()
                 audio.play_chime()
                 for _ in range(6):
@@ -596,7 +676,17 @@ while running:
                 if len(gifts) > 14:
                     gifts.pop(0)
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_h:
+            if event.key == pygame.K_k:
+                pygame.image.save(screen, "christmas_cabin_capture.png")
+                capture_toast = 120
+                audio.play_chime()
+            elif event.key == pygame.K_p:
+                train.active = not train.active
+            elif event.key == pygame.K_v:
+                for lt in lanterns:
+                    lt.flare()
+                audio.play_chime()
+            elif event.key == pygame.K_h:
                 cocoa_mug.warm_up()
                 audio.play_chime()
                 for _ in range(6):
@@ -638,6 +728,7 @@ while running:
                 storm_mode = False
                 aurora_on = True
                 windows_on = True
+                train.active = True
                 garland_idx = 0
                 puppy.wag_timer = 0
                 cocoa_mug.boost = 0
@@ -654,6 +745,8 @@ while running:
         twinkle_boost -= 1
     if fire_boost > 0:
         fire_boost -= 1
+    if capture_toast > 0:
+        capture_toast -= 1
 
     smoke_timer += 1
     if smoke_timer >= 20:
@@ -687,6 +780,9 @@ while running:
 
     puppy.update()
     cocoa_mug.update()
+    for lt in lanterns:
+        lt.update()
+    train.update()
     sleigh.update()
     for sf in snowflakes:
         sf.update(storm=storm_mode)
@@ -740,17 +836,20 @@ while running:
         pygame.draw.rect(screen, HILL_NEAR, (mx, 445 - mh, 68, mh + 60))
 
     pygame.draw.rect(screen, SNOW_SHADOW, (0, 465, WIDTH, HEIGHT - 465))
-    pygame.draw.rect(surface=screen, color=SNOW_TOP, rect=(0, 455, WIDTH, 26))
+    pygame.draw.rect(screen, SNOW_TOP, (0, 455, WIDTH, 26))
 
     for sp in smoke_puffs:
         sp.draw(screen)
 
     draw_cabin(screen, 330, 505, windows_on, warm_boost, palette, ticks)
     draw_christmas_tree(screen, 690, 535, palette, twinkle_boost, ticks)
+    for lt in lanterns:
+        lt.draw(screen)
     draw_snowman(screen, 536, 532)
     draw_campfire(screen, 466, 548, fire_boost, ticks)
     puppy.draw(screen)
     cocoa_mug.draw(screen)
+    train.draw(screen)
 
     for cs in cocoa_steam:
         cs.draw(screen)
@@ -764,19 +863,23 @@ while running:
     for sf in snowflakes:
         sf.draw(screen)
 
-    title = font_title.render("VOXEL CHRISTMAS CABIN NOCTURNE — CHOCOLAT CHAUD", True, TEXT_COLOR)
+    title = font_title.render("VOXEL CHRISTMAS CABIN NOCTURNE — TRAIN & LANTERNES", True, TEXT_COLOR)
     screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 14))
 
     puppy_state = "FRÉTILLE" if puppy.wag_timer > 0 else "DORT"
     stats = font_small.render(
-        f"Chiot : {puppy_state} | Audio : {'ON' if audio.enabled else 'OFF'} | Cadeaux : {len(gifts)}",
+        f"Train : {'ON' if train.active else 'OFF'} | Chiot : {puppy_state} | Audio : {'ON' if audio.enabled else 'OFF'}",
         True,
         STAR_GOLD,
     )
     screen.blit(stats, (40, 44))
 
-    inst = font_small.render("H : Chocolat | D : Caresser | M : Audio | C : Carillon | W : Fenêtres | F : Feu | G : Cadeau", True, GRAY)
+    inst = font_small.render("P : Train | V : Lanternes | K : PNG | H : Chocolat | D : Caresser | W : Fenêtres | G : Cadeau", True, GRAY)
     screen.blit(inst, (WIDTH - inst.get_width() - 40, 44))
+
+    if capture_toast > 0:
+        toast = font_small.render("Capture enregistrée : christmas_cabin_capture.png", True, STAR_GOLD)
+        screen.blit(toast, (WIDTH // 2 - toast.get_width() // 2, 74))
 
     pygame.display.flip()
     clock.tick(60)
